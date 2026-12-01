@@ -26,4 +26,9 @@ public record LotteryDTO
     /// List of Items in the Lottery
     /// </summary>
     public List<LotteryItemDTO> Items { get; init; }
+
+    /// <summary>
+    /// List of Brackets in the Lottery, including their ids
+    /// </summary>
+    public List<LotteryBracketDTO> Brackets { get; init; }
 }
