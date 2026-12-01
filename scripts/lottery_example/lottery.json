@@ -1,0 +1,22 @@
+{
+  "lotteryName": "Example Lottery",
+  "ticketCost": 10,
+  "brackets": [
+    {
+      "bracketName": "Rare",
+      "probabilityWeight": 5,
+      "rarityColor": "#aa00ff",
+      "items": [
+        { "itemName": "Sword", "itemCount": 3, "itemThumbnail": "sword_thumb.png", "itemImage": "sword_full.png" }
+      ]
+    },
+    {
+      "bracketName": "Common",
+      "probabilityWeight": 95,
+      "rarityColor": "#999999",
+      "items": [
+        { "itemName": "Stick", "itemCount": 50, "itemThumbnail": "stick_thumb.png" }
+      ]
+    }
+  ]
+}
