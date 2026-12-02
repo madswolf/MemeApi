@@ -140,7 +140,15 @@ public static class Extensions
         Name = lottery.Name,
         TicketCost = lottery.TicketCost,
         Items = lottery.Brackets.SelectMany(bracket => bracket.Items.Select(i => i.ToLotteryItemDTO(mediaHost))).ToList(),
-        Brackets = lottery.Brackets.Select(bracket => bracket.ToLotteryBracketDTO(mediaHost)).ToList(),
+        Brackets = lottery.Brackets.Select(bracket => bracket.ToLotteryBracketSummaryDTO()).ToList(),
+    };
+
+    public static LotteryBracketSummaryDTO ToLotteryBracketSummaryDTO(this LotteryBracket bracket) => new()
+    {
+        BracketId = bracket.Id,
+        BracketName = bracket.Name,
+        Color = bracket.RarityColor,
+        BracketProbabilityWeight = bracket.ProbabilityWeight,
     };
 
     public static LotteryBracketDTO ToLotteryBracketDTO(this LotteryBracket bracket, string mediaHost) => new()
