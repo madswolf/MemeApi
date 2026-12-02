@@ -32,4 +32,10 @@ public class BracketCreationDTO
     public string BracketName { get; set; }
     public int ProbabilityWeight { get; set; }
     public string RarityColor { get; set; }
+
+    /// <summary>
+    /// Items in an easter egg bracket can never be won; they only show up among the non-winning items of a draw.
+    /// For these brackets, ProbabilityWeight is the percent chance (0-100) that one of its items is shown in a draw.
+    /// </summary>
+    public bool IsEasterEgg { get; set; }
 }

@@ -73,6 +73,9 @@ namespace MemeApi.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsEasterEgg")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LotteryId")
                         .IsRequired()
                         .HasColumnType("text");
