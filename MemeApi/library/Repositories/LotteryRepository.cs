@@ -38,14 +38,7 @@ public class LotteryRepository
             TicketCost = lotteryCreationDTO.TicketCost
         };
 
-        var brackets = lotteryCreationDTO.Brackets.Select((tuple, _) => new LotteryBracket
-        {
-            Id = Guid.NewGuid().ToString(),
-            Name = tuple.BracketName,
-            ProbabilityWeight = tuple.ProbabilityWeight,
-            RarityColor = tuple.RarityColor,
-            Lottery = lottery
-        });
+        var brackets = lotteryCreationDTO.Brackets.Select(dto => ToLotteryBracket(dto, lottery));
         
         _context.LotteryBrackets.AddRange(brackets);
         _context.Lotteries.Add(lottery);
@@ -53,6 +46,25 @@ public class LotteryRepository
         
         return lottery;
     }
+
+    public async Task<LotteryBracket> AddLotteryBracket(BracketCreationDTO bracketCreationDto, Lottery lottery)
+    {
+        var bracket = ToLotteryBracket(bracketCreationDto, lottery);
+        _context.LotteryBrackets.Add(bracket);
+        await _context.SaveChangesAsync();
+
+        return bracket;
+    }
+
+    private static LotteryBracket ToLotteryBracket(BracketCreationDTO dto, Lottery lottery) => new()
+    {
+        Id = Guid.NewGuid().ToString(),
+        Name = dto.BracketName,
+        ProbabilityWeight = dto.ProbabilityWeight,
+        RarityColor = dto.RarityColor,
+        IsEasterEgg = dto.IsEasterEgg,
+        Lottery = lottery
+    };
 
     public async Task<Lottery?> GetLottery(string lotteryId)
     {
@@ -141,6 +153,7 @@ public class LotteryRepository
         var random = new Random();
         
         var bracketItemPairs = lottery.Brackets
+            .Where(bracket => !bracket.IsEasterEgg)
             .Select(bracket =>
                 {
                     var items = bracket.Items
@@ -176,16 +189,15 @@ public class LotteryRepository
         var oneRandomFromEachBracket = bracketItemPairs.Select(b => b.Items.RandomItem().ToLotteryItemPreviewDTO(mediaHost));
         nonWinningItems.AddRange(oneRandomFromEachBracket);
         
-        var includeEasterEgg = random.Next(2) == 0;
-        if (includeEasterEgg)
-        {
-            var easterEgg = _settings.GetEasterEggs(lottery.Id).RandomItem();
-            nonWinningItems = nonWinningItems.Append(easterEgg).ToList();
-        }
+        // Each easter egg bracket has a ProbabilityWeight percent chance of showing one of its items
+        var easterEggs = lottery.Brackets
+            .Where(bracket => bracket.IsEasterEgg && bracket.Items.Count != 0 && random.Next(100) < bracket.ProbabilityWeight)
+            .Select(bracket => bracket.Items.RandomItem().ToLotteryItemPreviewDTO(mediaHost));
+        nonWinningItems.AddRange(easterEggs);
 
         var targetNonWinningItemCount = 9;
         var extraPaddingNonWinningItems = 
-            Enumerable.Range(1, targetNonWinningItemCount - nonWinningItems.Count)
+            Enumerable.Range(1, Math.Max(0, targetNonWinningItemCount - nonWinningItems.Count))
                 .Select(_ => PickItemByBracketWeight(bracketItemPairs, random).ToLotteryItemPreviewDTO(mediaHost));
         
         nonWinningItems.AddRange(extraPaddingNonWinningItems);

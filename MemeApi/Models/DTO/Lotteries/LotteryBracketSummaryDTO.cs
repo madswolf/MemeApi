@@ -24,4 +24,10 @@ public record LotteryBracketSummaryDTO
     /// The Color of the Bracket in HEX
     /// </summary>
     public string Color { get; init; }
+
+    /// <summary>
+    /// Whether this is an easter egg bracket, whose items can never be won.
+    /// For these brackets, <see cref="BracketProbabilityWeight"/> is the percent chance that one of its items is shown in a draw.
+    /// </summary>
+    public bool IsEasterEgg { get; init; }
 }
