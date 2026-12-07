@@ -50,7 +50,7 @@ public class LotteriesController : ControllerBase
     /// </summary>
     [Authorize(Policy = Policies.SystemServiceOnly)]
     [HttpPost("{lotteryId}/brackets")]
-    public async Task<ActionResult<LotteryBracketSummaryDTO>> AddLotteryBracket([FromBody]BracketCreationDTO bracketCreationDto, string lotteryId)
+    public async Task<ActionResult<LotteryBracketSummaryDTO>> AddLotteryBracket([FromBody] BracketCreationDTO bracketCreationDto, string lotteryId)
     {
         var lottery = await _lotteryRepository.GetLottery(lotteryId);
         if (lottery == null) return NotFound("A lottery with the given id does not exist.");

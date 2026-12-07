@@ -159,7 +159,7 @@ public static class Extensions
         Color = bracket.RarityColor,
         BracketProbabilityWeight = bracket.ProbabilityWeight,
         IsEasterEgg = bracket.IsEasterEgg,
-        Items =bracket.Items.Select(item => item.ToLotteryItemDTO(mediaHost)).ToList(),
+        Items = bracket.Items.Select(item => item.ToLotteryItemDTO(mediaHost)).ToList(),
     };
 
     public static LotteryItemDTO ToLotteryItemDTO(this LotteryItem item, string mediaHost) => new()
