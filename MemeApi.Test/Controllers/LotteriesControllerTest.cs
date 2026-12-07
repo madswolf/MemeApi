@@ -102,7 +102,7 @@ public class LotteriesControllerTest : MemeTestBase
     }
 
     [Fact]
-    public async Task GIVEN_LotteryWithEgg_WHEN_GettingLotteries_THEN_EggIsListedAndMarked()
+    public async Task GIVEN_LotteryWithEgg_WHEN_GettingLotteries_THEN_EggItemIsListedButEggBracketIsHidden()
     {
         // given
         var lottery = await CreateLottery(LotteryStatus.Initialized, NormalBracket(), EggBracket(weight: 50));
@@ -114,7 +114,30 @@ public class LotteriesControllerTest : MemeTestBase
         // then
         var dto = ((OkObjectResult)result.Result!).Value.As<IEnumerable<LotteryDTO>>().Single();
         dto.Items.Should().ContainSingle(i => i.ItemName == "Golden egg" && !i.OutOfStock);
-        dto.Brackets.Should().ContainSingle(b => b.IsEasterEgg);
+        // The public listing must not reveal which brackets are easter eggs
+        dto.Brackets.Should().ContainSingle(b => b.BracketName == "Common");
+        dto.Brackets.Should().NotContain(b => b.BracketName == "Eggs");
+        System.Text.Json.JsonSerializer.Serialize(dto).Should().NotContain("IsEasterEgg");
+    }
+
+    [Fact]
+    public async Task GIVEN_LotteryWithEggBracket_WHEN_GettingBracketsAsSystem_THEN_AllBracketsAreListedWithEggFlag()
+    {
+        var lottery = await CreateLottery(LotteryStatus.Open, NormalBracket(), EggBracket(weight: 50));
+
+        var result = await _controller.GetLotteryBrackets(lottery.Id);
+
+        var brackets = ActionResultUtils.ActionResultToValueAndAssertOk(result)!;
+        brackets.Should().ContainSingle(b => b.BracketName == "Eggs" && b.IsEasterEgg);
+        brackets.Should().ContainSingle(b => b.BracketName == "Common" && !b.IsEasterEgg);
+    }
+
+    [Fact]
+    public async Task GIVEN_UnknownLottery_WHEN_GettingBracketsAsSystem_THEN_NotFound()
+    {
+        var result = await _controller.GetLotteryBrackets("does-not-exist");
+
+        result.Result.Should().BeOfType<NotFoundObjectResult>();
     }
 
     private async Task<Lottery> CreateLottery(LotteryStatus status, params BracketCreationDTO[] brackets)

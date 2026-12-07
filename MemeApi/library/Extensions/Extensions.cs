@@ -140,10 +140,18 @@ public static class Extensions
         Name = lottery.Name,
         TicketCost = lottery.TicketCost,
         Items = lottery.Brackets.SelectMany(bracket => bracket.Items.Select(i => i.ToLotteryItemDTO(mediaHost))).ToList(),
-        Brackets = lottery.Brackets.Select(bracket => bracket.ToLotteryBracketSummaryDTO()).ToList(),
+        Brackets = lottery.Brackets.Where(bracket => !bracket.IsEasterEgg).Select(bracket => bracket.ToLotteryBracketSummaryDTO()).ToList(),
     };
 
     public static LotteryBracketSummaryDTO ToLotteryBracketSummaryDTO(this LotteryBracket bracket) => new()
+    {
+        BracketId = bracket.Id,
+        BracketName = bracket.Name,
+        Color = bracket.RarityColor,
+        BracketProbabilityWeight = bracket.ProbabilityWeight,
+    };
+
+    public static LotteryBracketSystemDTO ToLotteryBracketSystemDTO(this LotteryBracket bracket) => new()
     {
         BracketId = bracket.Id,
         BracketName = bracket.Name,
@@ -158,7 +166,6 @@ public static class Extensions
         BracketName = bracket.Name,
         Color = bracket.RarityColor,
         BracketProbabilityWeight = bracket.ProbabilityWeight,
-        IsEasterEgg = bracket.IsEasterEgg,
         Items = bracket.Items.Select(item => item.ToLotteryItemDTO(mediaHost)).ToList(),
     };
 

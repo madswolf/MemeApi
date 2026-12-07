@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -50,7 +51,7 @@ public class LotteriesController : ControllerBase
     /// </summary>
     [Authorize(Policy = Policies.SystemServiceOnly)]
     [HttpPost("{lotteryId}/brackets")]
-    public async Task<ActionResult<LotteryBracketSummaryDTO>> AddLotteryBracket([FromBody] BracketCreationDTO bracketCreationDto, string lotteryId)
+    public async Task<ActionResult<LotteryBracketSystemDTO>> AddLotteryBracket([FromBody] BracketCreationDTO bracketCreationDto, string lotteryId)
     {
         var lottery = await _lotteryRepository.GetLottery(lotteryId);
         if (lottery == null) return NotFound("A lottery with the given id does not exist.");
@@ -58,7 +59,20 @@ public class LotteriesController : ControllerBase
             return Conflict("You cannot add brackets to a lottery after it has been opened");
 
         var bracket = await _lotteryRepository.AddLotteryBracket(bracketCreationDto, lottery);
-        return Ok(bracket.ToLotteryBracketSummaryDTO());
+        return Ok(bracket.ToLotteryBracketSystemDTO());
+    }
+
+    /// <summary>
+    /// Get all brackets of a lottery, including easter egg brackets, which are not part of the public <see cref="GetLotteries"/>
+    /// </summary>
+    [Authorize(Policy = Policies.SystemServiceOnly)]
+    [HttpGet("{lotteryId}/brackets")]
+    public async Task<ActionResult<List<LotteryBracketSystemDTO>>> GetLotteryBrackets(string lotteryId)
+    {
+        var lottery = await _lotteryRepository.GetLottery(lotteryId);
+        if (lottery == null) return NotFound("A lottery with the given id does not exist.");
+
+        return Ok(lottery.Brackets.Select(bracket => bracket.ToLotteryBracketSystemDTO()).ToList());
     }
 
     /// <summary>

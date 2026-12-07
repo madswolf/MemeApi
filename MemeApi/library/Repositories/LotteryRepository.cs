@@ -38,7 +38,15 @@ public class LotteryRepository
             TicketCost = lotteryCreationDTO.TicketCost
         };
 
-        var brackets = lotteryCreationDTO.Brackets.Select(dto => ToLotteryBracket(dto, lottery));
+        var brackets = lotteryCreationDTO.Brackets.Select((tuple, _) => new LotteryBracket
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = tuple.BracketName,
+            ProbabilityWeight = tuple.ProbabilityWeight,
+            RarityColor = tuple.RarityColor,
+            IsEasterEgg = tuple.IsEasterEgg,
+            Lottery = lottery
+        });
         
         _context.LotteryBrackets.AddRange(brackets);
         _context.Lotteries.Add(lottery);
@@ -49,22 +57,20 @@ public class LotteryRepository
 
     public async Task<LotteryBracket> AddLotteryBracket(BracketCreationDTO bracketCreationDto, Lottery lottery)
     {
-        var bracket = ToLotteryBracket(bracketCreationDto, lottery);
+        var bracket = new LotteryBracket
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = bracketCreationDto.BracketName,
+            ProbabilityWeight = bracketCreationDto.ProbabilityWeight,
+            RarityColor = bracketCreationDto.RarityColor,
+            IsEasterEgg = bracketCreationDto.IsEasterEgg,
+            Lottery = lottery
+        };
         _context.LotteryBrackets.Add(bracket);
         await _context.SaveChangesAsync();
 
         return bracket;
     }
-
-    private static LotteryBracket ToLotteryBracket(BracketCreationDTO dto, Lottery lottery) => new()
-    {
-        Id = Guid.NewGuid().ToString(),
-        Name = dto.BracketName,
-        ProbabilityWeight = dto.ProbabilityWeight,
-        RarityColor = dto.RarityColor,
-        IsEasterEgg = dto.IsEasterEgg,
-        Lottery = lottery
-    };
 
     public async Task<Lottery?> GetLottery(string lotteryId)
     {
