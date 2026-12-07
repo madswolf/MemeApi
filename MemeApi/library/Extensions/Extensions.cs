@@ -140,7 +140,7 @@ public static class Extensions
         Name = lottery.Name,
         TicketCost = lottery.TicketCost,
         Items = lottery.Brackets.SelectMany(bracket => bracket.Items.Select(i => i.ToLotteryItemDTO(mediaHost))).ToList(),
-        Brackets = lottery.Brackets.Select(bracket => bracket.ToLotteryBracketSummaryDTO()).ToList(),
+        Brackets = lottery.Brackets.Where(bracket => !bracket.IsEasterEgg).Select(bracket => bracket.ToLotteryBracketSummaryDTO()).ToList(),
     };
 
     public static LotteryBracketSummaryDTO ToLotteryBracketSummaryDTO(this LotteryBracket bracket) => new()
@@ -149,6 +149,15 @@ public static class Extensions
         BracketName = bracket.Name,
         Color = bracket.RarityColor,
         BracketProbabilityWeight = bracket.ProbabilityWeight,
+    };
+
+    public static LotteryBracketSystemDTO ToLotteryBracketSystemDTO(this LotteryBracket bracket) => new()
+    {
+        BracketId = bracket.Id,
+        BracketName = bracket.Name,
+        Color = bracket.RarityColor,
+        BracketProbabilityWeight = bracket.ProbabilityWeight,
+        IsEasterEgg = bracket.IsEasterEgg,
     };
 
     public static LotteryBracketDTO ToLotteryBracketDTO(this LotteryBracket bracket, string mediaHost) => new()
@@ -166,7 +175,7 @@ public static class Extensions
         ItemName = item.Name,
         ItemThumbnail = mediaHost + LotteryRepository.LotteryitemsPath + item.ThumbNailFileName,
         ItemRarityColor = item.Bracket.RarityColor,
-        OutOfStock = item.ItemCount <= item.Tickets.Count
+        OutOfStock = !item.Bracket.IsEasterEgg && item.ItemCount <= item.Tickets.Count
     };
 
     public static LotteryItemPreviewDTO ToLotteryItemPreviewDTO(this LotteryItem item, string mediaHost) => new()

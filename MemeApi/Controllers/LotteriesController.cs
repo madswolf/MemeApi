@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -45,7 +46,38 @@ public class LotteriesController : ControllerBase
     }
     
     /// <summary>
-    /// Add an item to a lottery
+    /// Add a bracket to a lottery.
+    /// Easter egg brackets can be added at any time, other brackets only before the lottery has been opened
+    /// </summary>
+    [Authorize(Policy = Policies.SystemServiceOnly)]
+    [HttpPost("{lotteryId}/brackets")]
+    public async Task<ActionResult<LotteryBracketSystemDTO>> AddLotteryBracket([FromBody] BracketCreationDTO bracketCreationDto, string lotteryId)
+    {
+        var lottery = await _lotteryRepository.GetLottery(lotteryId);
+        if (lottery == null) return NotFound("A lottery with the given id does not exist.");
+        if (!bracketCreationDto.IsEasterEgg && lottery.Status != LotteryStatus.Initialized)
+            return Conflict("You cannot add brackets to a lottery after it has been opened");
+
+        var bracket = await _lotteryRepository.AddLotteryBracket(bracketCreationDto, lottery);
+        return Ok(bracket.ToLotteryBracketSystemDTO());
+    }
+
+    /// <summary>
+    /// Get all brackets of a lottery, including easter egg brackets, which are not part of the public <see cref="GetLotteries"/>
+    /// </summary>
+    [Authorize(Policy = Policies.SystemServiceOnly)]
+    [HttpGet("{lotteryId}/brackets")]
+    public async Task<ActionResult<List<LotteryBracketSystemDTO>>> GetLotteryBrackets(string lotteryId)
+    {
+        var lottery = await _lotteryRepository.GetLottery(lotteryId);
+        if (lottery == null) return NotFound("A lottery with the given id does not exist.");
+
+        return Ok(lottery.Brackets.Select(bracket => bracket.ToLotteryBracketSystemDTO()).ToList());
+    }
+
+    /// <summary>
+    /// Add an item to a lottery.
+    /// Items can be added to easter egg brackets at any time, to other brackets only before the lottery has been opened
     /// </summary>
     [Authorize(Policy = Policies.SystemServiceOnly)]
     [HttpPost("{bracketId}/items")]
@@ -53,7 +85,7 @@ public class LotteriesController : ControllerBase
     {
         var bracket = await _lotteryRepository.GetLotteryBracket(bracketId);
         if (bracket == null) return NotFound("A bracket with the given id does not exist.");
-        if (bracket.Lottery.Status != LotteryStatus.Initialized) return Conflict("You cannot add items to a lottery after it has been opened");
+        if (!bracket.IsEasterEgg && bracket.Lottery.Status != LotteryStatus.Initialized) return Conflict("You cannot add items to a lottery after it has been opened");
         
         var item = await _lotteryRepository.AddLotteryItem(lotteryItemCreationDto, bracket);
         return Ok(item);
@@ -67,25 +99,8 @@ public class LotteriesController : ControllerBase
     public async Task<ActionResult<LotteryDTO>> GetLotteries()
     {
         var lotteries = await _lotteryRepository.GetLotteries();
-        var easterEggs = _settings.GetAllEasterEggs();
-        return Ok(lotteries.Select(lottery =>
-        {
-            var dto = lottery.ToLotteryDTO(_settings.GetMediaHost());
-            var eggs = easterEggs
-                .Where(i => i.lotteryId == lottery.Id)
-                .Select(i => new LotteryItemDTO
-                {
-                    //hack to generate the same guid for the easter egg each time
-                    ItemId = i.item.ItemThumbnailURL.ExternalUserIdToGuid(),
-                    ItemName = i.ItemName,
-                    ItemRarityColor = i.item.ItemRarityColor,
-                    ItemThumbnail = i.item.ItemThumbnailURL,
-                    OutOfStock = false
-                })
-                .ToList();
-            dto.Items.AddRange(eggs);
-            return dto;
-        }));
+        var mediaHost = _settings.GetMediaHost();
+        return Ok(lotteries.Select(lottery => lottery.ToLotteryDTO(mediaHost)));
     }
     
     /// <summary>
