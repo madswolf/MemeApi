@@ -30,4 +30,10 @@ public record LotteryItemCreationDTO
     /// The image of the Item
     /// </summary>
     public IFormFile? ItemImage { get; init; }
+
+    /// <summary>
+    /// The user who donated the Item, given as either their user id or their external (Discord) user id.
+    /// The donor can never win this Item.
+    /// </summary>
+    public string? DonorId { get; init; }
 }
