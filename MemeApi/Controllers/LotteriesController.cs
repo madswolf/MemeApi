@@ -162,13 +162,13 @@ public class LotteriesController : ControllerBase
         if (lottery == null) return NotFound("A lottery with the given id does not exist.");
         if (lottery.Status != LotteryStatus.Open) return Conflict("You cannot currently buy tickets for the lottery with the given Id");
 
-        var (result, error) = await _lotteryRepository.DrawTicket(lottery, user);
+        var result = await _lotteryRepository.DrawTicket(lottery, user);
 
-        return error switch
+        return result.Error switch
         {
             DrawTicketError.NotEnoughDubloons => BadRequest("Not enough dubloons to draw a Lottery ticket. Dubloons needed: " + lottery.TicketCost),
             DrawTicketError.NoWinnableItems => Conflict("There are no items left in this lottery that you can win."),
-            _ => Ok(result)
+            _ => Ok(result.Draw)
         };
     }
     

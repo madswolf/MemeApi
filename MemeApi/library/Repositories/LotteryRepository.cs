@@ -14,16 +14,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MemeApi.library.Repositories;
 
-public enum DrawTicketError
-{
-    None,
-    NotEnoughDubloons,
-    /// <summary>
-    /// Every item is either sold out or donated by the user drawing the ticket
-    /// </summary>
-    NoWinnableItems
-}
-
 public class LotteryRepository
 {
     private readonly MemeContext _context;
@@ -175,8 +165,7 @@ public class LotteryRepository
         return lottery;
     }
     
-    public async Task<(LotteryTicketDrawDTO? Draw, DrawTicketError Error)>
-        DrawTicket(Lottery lottery, User user)
+    public async Task<DrawTicketResult> DrawTicket(Lottery lottery, User user)
     {
         var random = new Random();
 
@@ -196,14 +185,14 @@ public class LotteryRepository
             .OrderByDescending(tuple => tuple.Bracket.ProbabilityWeight).ToList();
 
         if (bracketItemPairs.Count == 0)
-            return (null, DrawTicketError.NoWinnableItems);
+            return DrawTicketResult.Failure(DrawTicketError.NoWinnableItems);
 
         var winningItem = PickItemByBracketWeight(bracketItemPairs, random);
 
         var (price, isFreeSpin) = CalculatePrice(lottery, user, winningItem);
         if (price == null)
         {
-            return (null, DrawTicketError.NotEnoughDubloons);
+            return DrawTicketResult.Failure(DrawTicketError.NotEnoughDubloons);
         }
         
         var ticket = new LotteryTicket
@@ -235,12 +224,12 @@ public class LotteryRepository
         
         nonWinningItems.AddRange(extraPaddingNonWinningItems);
         
-        return (new LotteryTicketDrawDTO
+        return DrawTicketResult.Success(new LotteryTicketDrawDTO
         {
             DrawnItemWin =  winningItem.ToLotteryItemWinDTO(mediaHost),
             Items = nonWinningItems,
             WasFree = isFreeSpin
-        }, DrawTicketError.None);
+        });
     }
 
     private (double? price,bool isFreeSpin) CalculatePrice(Lottery lottery, User user, LotteryItem winningItem)
