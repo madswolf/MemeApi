@@ -107,6 +107,9 @@ namespace MemeApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("DonorId")
+                        .HasColumnType("text");
+
                     b.Property<string>("ImageFileName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -125,6 +128,8 @@ namespace MemeApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BracketId");
+
+                    b.HasIndex("DonorId");
 
                     b.ToTable("LotteryItems", (string)null);
                 });
@@ -795,6 +800,11 @@ namespace MemeApi.Migrations
                         .HasForeignKey("BracketId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("MemeApi.Models.Entity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DonorId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Bracket");
                 });

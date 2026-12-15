@@ -9,6 +9,7 @@ using MemeApi.library.Extensions;
 using MemeApi.library.repositories;
 using MemeApi.library.Repositories;
 using MemeApi.Models.DTO.Lotteries;
+using MemeApi.Models.Entity;
 using MemeApi.Models.Entity.Lottery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -86,9 +87,38 @@ public class LotteriesController : ControllerBase
         var bracket = await _lotteryRepository.GetLotteryBracket(bracketId);
         if (bracket == null) return NotFound("A bracket with the given id does not exist.");
         if (!bracket.IsEasterEgg && bracket.Lottery.Status != LotteryStatus.Initialized) return Conflict("You cannot add items to a lottery after it has been opened");
-        
-        var item = await _lotteryRepository.AddLotteryItem(lotteryItemCreationDto, bracket);
+
+        User? donor = null;
+        if (lotteryItemCreationDto.DonorId != null)
+        {
+            donor = await _userRepository.GetUser(lotteryItemCreationDto.DonorId);
+            if (donor == null) return NotFound("A donor with the given Id does not exist.");
+        }
+
+        var item = await _lotteryRepository.AddLotteryItem(lotteryItemCreationDto, bracket, donor);
         return Ok(item);
+    }
+
+    /// <summary>
+    /// Set or remove the donor of a lottery item. A donor can never win their own item.
+    /// Unlike adding items, this is allowed while the lottery is open
+    /// </summary>
+    [Authorize(Policy = Policies.SystemServiceOnly)]
+    [HttpPut("items/{itemId}/donor")]
+    public async Task<ActionResult> SetLotteryItemDonor([FromBody] LotteryItemDonorDTO lotteryItemDonorDto, string itemId)
+    {
+        var item = await _lotteryRepository.GetLotteryItem(itemId);
+        if (item == null) return NotFound("An item with the given id does not exist.");
+
+        User? donor = null;
+        if (lotteryItemDonorDto.DonorId != null)
+        {
+            donor = await _userRepository.GetUser(lotteryItemDonorDto.DonorId);
+            if (donor == null) return NotFound("A donor with the given Id does not exist.");
+        }
+
+        await _lotteryRepository.SetLotteryItemDonor(item, donor);
+        return Ok();
     }
     
     /// <summary>
@@ -133,11 +163,13 @@ public class LotteriesController : ControllerBase
         if (lottery.Status != LotteryStatus.Open) return Conflict("You cannot currently buy tickets for the lottery with the given Id");
 
         var result = await _lotteryRepository.DrawTicket(lottery, user);
-                
-        if(result == null) 
-            return BadRequest("Not enough dubloons to draw a Lottery ticket. Dubloons needed: " + lottery.TicketCost);
 
-        return Ok(result);
+        return result.Error switch
+        {
+            DrawTicketError.NotEnoughDubloons => BadRequest("Not enough dubloons to draw a Lottery ticket. Dubloons needed: " + lottery.TicketCost),
+            DrawTicketError.NoWinnableItems => Conflict("There are no items left in this lottery that you can win."),
+            _ => Ok(result.Draw)
+        };
     }
     
     /// <summary>

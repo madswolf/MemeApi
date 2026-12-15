@@ -19,6 +19,8 @@ if __name__ == "__main__":
         ("4", 1),
     ]
 
+    # (name, count, thumbnail file[, donor's Discord user id])
+    # A donor can never win the items they donated
     items_per_bracket = [
         [
             ("1", 5, "1.jpg"),
@@ -76,6 +78,8 @@ if __name__ == "__main__":
                 "ItemName": item[0],
                 "ItemCount": item[1]
             }
+            if len(item) > 3 and item[3] is not None:
+                item_data["DonorId"] = item[3]
             files = {
                 "ItemThumbnail": (item[2], load_picture(item[2]), "image/jpeg")
             }

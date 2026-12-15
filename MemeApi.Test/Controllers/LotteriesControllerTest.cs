@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using FluentAssertions;
 using MemeApi.Controllers;
+using MemeApi.library.Extensions;
 using MemeApi.library.Repositories;
 using MemeApi.Models.DTO.Lotteries;
 using MemeApi.Models.Entity;
@@ -140,6 +141,102 @@ public class LotteriesControllerTest : MemeTestBase
         result.Result.Should().BeOfType<NotFoundObjectResult>();
     }
 
+    [Fact]
+    public async Task GIVEN_UserDonatedAnItem_WHEN_DrawingTickets_THEN_TheyNeverWinOrSeeIt()
+    {
+        // given
+        var lottery = await CreateLottery(LotteryStatus.Open, NormalBracket());
+        var gambler = await CreateFundedUser();
+        await AddItem(lottery, "Own gift", "own.png", isEasterEgg: false, donor: gambler);
+        await AddItem(lottery, "Pebble", "pebble.png", isEasterEgg: false);
+
+        // when
+        var draws = await DrawTickets(lottery, 30);
+
+        // then
+        draws.Should().OnlyContain(d => d.DrawnItemWin.ItemName == "Pebble");
+        draws.Should().OnlyContain(d => d.Items.All(i => i.ItemThumbnailURL != ItemThumbnailPath + "own.png"));
+    }
+
+    [Fact]
+    public async Task GIVEN_ItemDonatedByAnotherUser_WHEN_DrawingTickets_THEN_ItCanBeWon()
+    {
+        var lottery = await CreateLottery(LotteryStatus.Open, NormalBracket());
+        var donor = await CreateUser("Donor");
+        await AddItem(lottery, "Gift", "gift.png", isEasterEgg: false, donor: donor);
+        await CreateFundedUser();
+
+        var draws = await DrawTickets(lottery, 5);
+
+        draws.Should().OnlyContain(d => d.DrawnItemWin.ItemName == "Gift");
+    }
+
+    [Fact]
+    public async Task GIVEN_OnlyOwnDonationsLeft_WHEN_DrawingTicket_THEN_ConflictAndNoTicketIsBought()
+    {
+        var lottery = await CreateLottery(LotteryStatus.Open, NormalBracket());
+        var gambler = await CreateFundedUser();
+        await AddItem(lottery, "Own gift", "own.png", isEasterEgg: false, donor: gambler);
+
+        var result = await _controller.DrawLotteryTicket(lottery.Id);
+
+        result.Result.Should().BeOfType<ConflictObjectResult>();
+        _lotteryRepository.GetLotteryTickets(gambler, lottery).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GIVEN_DonorGivenByDiscordId_WHEN_AddingItem_THEN_DonorIsResolvedToTheirUser()
+    {
+        const string discordId = "123456789";
+        var lottery = await CreateLottery(LotteryStatus.Initialized, NormalBracket());
+        var donor = await CreateUser("Donor", discordId.ExternalUserIdToGuid());
+
+        var result = await _controller.AddLotteryItem(ItemCreation("Gift", "gift.png", donorId: discordId), Bracket(lottery, isEasterEgg: false).Id);
+
+        ((OkObjectResult)result).Value.As<LotteryItem>().DonorId.Should().Be(donor.Id);
+    }
+
+    [Fact]
+    public async Task GIVEN_UnknownDonor_WHEN_AddingItem_THEN_NotFoundAndNoItemIsAdded()
+    {
+        var lottery = await CreateLottery(LotteryStatus.Initialized, NormalBracket());
+
+        var result = await _controller.AddLotteryItem(ItemCreation("Gift", "gift.png", donorId: "does-not-exist"), Bracket(lottery, isEasterEgg: false).Id);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+        (await _lotteryRepository.GetLottery(lottery.Id))!.Brackets.SelectMany(b => b.Items).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GIVEN_OpenLottery_WHEN_SettingDonorOfExistingItem_THEN_DonorCanNoLongerWinIt()
+    {
+        // given an item added without a donor, before the lottery was opened
+        var lottery = await CreateLottery(LotteryStatus.Initialized, NormalBracket());
+        var gift = await AddItem(lottery, "Gift", "gift.png", isEasterEgg: false);
+        await AddItem(lottery, "Pebble", "pebble.png", isEasterEgg: false);
+        lottery.Status = LotteryStatus.Open;
+        await _context.SaveChangesAsync();
+        var gambler = await CreateFundedUser();
+
+        // when
+        var result = await _controller.SetLotteryItemDonor(new LotteryItemDonorDTO { DonorId = gambler.Id }, gift.Id);
+
+        // then
+        result.Should().BeOfType<OkResult>();
+        var draws = await DrawTickets(lottery, 30);
+        draws.Should().OnlyContain(d => d.DrawnItemWin.ItemName == "Pebble");
+    }
+
+    [Fact]
+    public async Task GIVEN_UnknownItem_WHEN_SettingDonor_THEN_NotFound()
+    {
+        var gambler = await CreateFundedUser();
+
+        var result = await _controller.SetLotteryItemDonor(new LotteryItemDonorDTO { DonorId = gambler.Id }, "does-not-exist");
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
     private async Task<Lottery> CreateLottery(LotteryStatus status, params BracketCreationDTO[] brackets)
     {
         var lottery = await _lotteryRepository.CreateLottery(new LotteryCreationDTO
@@ -162,14 +259,15 @@ public class LotteriesControllerTest : MemeTestBase
     private static LotteryBracket Bracket(Lottery lottery, bool isEasterEgg) =>
         lottery.Brackets.Single(b => b.IsEasterEgg == isEasterEgg);
 
-    private Task<LotteryItem> AddItem(Lottery lottery, string name, string fileName, bool isEasterEgg) =>
-        _lotteryRepository.AddLotteryItem(ItemCreation(name, fileName), Bracket(lottery, isEasterEgg));
+    private Task<LotteryItem> AddItem(Lottery lottery, string name, string fileName, bool isEasterEgg, User? donor = null) =>
+        _lotteryRepository.AddLotteryItem(ItemCreation(name, fileName), Bracket(lottery, isEasterEgg), donor);
 
-    private static LotteryItemCreationDTO ItemCreation(string name, string fileName) => new()
+    private static LotteryItemCreationDTO ItemCreation(string name, string fileName, string? donorId = null) => new()
     {
         ItemName = name,
         ItemCount = -1,
-        ItemThumbnail = CreateFormFile(10, fileName)
+        ItemThumbnail = CreateFormFile(10, fileName),
+        DonorId = donorId
     };
 
     private async Task<List<LotteryTicketDrawDTO>> DrawTickets(Lottery lottery, int count)
@@ -183,10 +281,9 @@ public class LotteriesControllerTest : MemeTestBase
     /// <summary>
     /// Creates a user with enough dubloons for many draws and makes it the controller's current user.
     /// </summary>
-    private async Task CreateFundedUser()
+    private async Task<User> CreateFundedUser()
     {
-        var user = new User { Id = Guid.NewGuid().ToString(), UserName = "Gambler" };
-        _context.Users.Add(user);
+        var user = await CreateUser("Gambler");
         _context.DubloonEvents.Add(new Transaction
         {
             Id = Guid.NewGuid().ToString(),
@@ -198,5 +295,14 @@ public class LotteriesControllerTest : MemeTestBase
 
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.Id)], "Test");
         _controller.ControllerContext.HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) };
+        return user;
+    }
+
+    private async Task<User> CreateUser(string userName, string? id = null)
+    {
+        var user = new User { Id = id ?? Guid.NewGuid().ToString(), UserName = userName };
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        return user;
     }
 }

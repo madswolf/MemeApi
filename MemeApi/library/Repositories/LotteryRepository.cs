@@ -97,7 +97,18 @@ public class LotteryRepository
             .ToListAsync();
     }
     
-    public async Task<LotteryItem> AddLotteryItem(LotteryItemCreationDTO lotteryItemCreationDto, LotteryBracket bracket)
+    public async Task<LotteryItem?> GetLotteryItem(string itemId)
+    {
+        return await _context.LotteryItems.FirstOrDefaultAsync(item => item.Id == itemId);
+    }
+
+    public async Task SetLotteryItemDonor(LotteryItem item, User? donor)
+    {
+        item.DonorId = donor?.Id;
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task<LotteryItem> AddLotteryItem(LotteryItemCreationDTO lotteryItemCreationDto, LotteryBracket bracket, User? donor = null)
     {
         var itemThumnailFileName = lotteryItemCreationDto.ItemThumbnail.FileName; 
         
@@ -114,7 +125,8 @@ public class LotteryRepository
             Name = lotteryItemCreationDto.ItemName,
             ItemCount = lotteryItemCreationDto.ItemCount,
             ThumbNailFileName = itemThumnailFileName,
-            ImageFileName = lotteryItemCreationDto.ItemImage != null ? itemThumnailFileName.PrependRandomString() : itemThumnailFileName
+            ImageFileName = lotteryItemCreationDto.ItemImage != null ? itemThumnailFileName.PrependRandomString() : itemThumnailFileName,
+            DonorId = donor?.Id
         };
 
         var thumbnail = lotteryItemCreationDto.ItemThumbnail;
@@ -153,17 +165,18 @@ public class LotteryRepository
         return lottery;
     }
     
-    public async Task<LotteryTicketDrawDTO?>
-        DrawTicket(Lottery lottery, User user)
+    public async Task<DrawTicketResult> DrawTicket(Lottery lottery, User user)
     {
         var random = new Random();
-        
+
+        // Items the user donated are left out entirely, so they can neither be won nor shown as near-misses
         var bracketItemPairs = lottery.Brackets
             .Where(bracket => !bracket.IsEasterEgg)
             .Select(bracket =>
                 {
                     var items = bracket.Items
                         .Where(item => (item.ItemCount - item.Tickets.Count) > 0 || item.ItemCount == -1)
+                        .Where(item => item.DonorId != user.Id)
                         .ToList();
                     return (Bracket: bracket, Items: items);
                 }
@@ -171,12 +184,15 @@ public class LotteryRepository
             .Where(bracket => bracket.Items.Count != 0)
             .OrderByDescending(tuple => tuple.Bracket.ProbabilityWeight).ToList();
 
+        if (bracketItemPairs.Count == 0)
+            return DrawTicketResult.Failure(DrawTicketError.NoWinnableItems);
+
         var winningItem = PickItemByBracketWeight(bracketItemPairs, random);
-        
+
         var (price, isFreeSpin) = CalculatePrice(lottery, user, winningItem);
         if (price == null)
         {
-            return null;
+            return DrawTicketResult.Failure(DrawTicketError.NotEnoughDubloons);
         }
         
         var ticket = new LotteryTicket
@@ -208,12 +224,12 @@ public class LotteryRepository
         
         nonWinningItems.AddRange(extraPaddingNonWinningItems);
         
-        return new LotteryTicketDrawDTO
+        return DrawTicketResult.Success(new LotteryTicketDrawDTO
         {
             DrawnItemWin =  winningItem.ToLotteryItemWinDTO(mediaHost),
             Items = nonWinningItems,
             WasFree = isFreeSpin
-        };
+        });
     }
 
     private (double? price,bool isFreeSpin) CalculatePrice(Lottery lottery, User user, LotteryItem winningItem)

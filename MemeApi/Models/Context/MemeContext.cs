@@ -242,6 +242,13 @@ public class MemeContext : IdentityDbContext<User, IdentityRole<string>, string>
             .IsRequired()
             .OnDelete(DeleteBehavior.Cascade);
 
+        modelBuilder.Entity<LotteryItem>()
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(item => item.DonorId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
         modelBuilder.Entity<LotteryTicket>()
             .ToTable("LotteryTickets")
             .HasOne(ticket => ticket.Item)
